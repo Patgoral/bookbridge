@@ -71,6 +71,28 @@ class BookMappingService:
             logger.warning("Shelf-watch: could not resolve %s client for user %s: %s", source_name, user_id, exc, exc_info=True)
             return None
 
+    def _resolve_bookorbit_audio_duration(self, audio_source_id: str,
+                                          audio_duration: Optional[float],
+                                          user_id: Optional[int] = None) -> Optional[float]:
+        """Backfill a BookOrbit mapping from detailed book metadata."""
+        try:
+            supplied = float(audio_duration) if audio_duration is not None else 0.0
+        except (TypeError, ValueError):
+            supplied = 0.0
+        if supplied > 0:
+            return supplied
+
+        client = self._resolve_library_client_for_user('BookOrbit', user_id)
+        if client is None or not hasattr(client, 'get_audiobook_info'):
+            return None
+        try:
+            info = client.get_audiobook_info(audio_source_id) or {}
+            resolved = float(info.get('duration_seconds') or 0.0)
+            return resolved if resolved > 0 else None
+        except (TypeError, ValueError, AttributeError) as exc:
+            logger.warning("Shelf-watch: could not resolve BookOrbit duration for %s: %s", audio_source_id, exc)
+            return None
+
     def _compute_kosync_id(self, ebook_filename: str, source_ebook_id: Optional[str],
                             source_name: Optional[str] = 'BookLore',
                             user_id: Optional[int] = None, ebook_source_file_id=None) -> Optional[str]:
@@ -337,6 +359,10 @@ class BookMappingService:
         target_book.abs_title = audio_title or target_book.abs_title or bridge_key
         target_book.audio_source_id = audio_source_id
         target_book.audio_title = audio_title or target_book.audio_title or target_book.abs_title
+        if audio_source.lower() == 'bookorbit':
+            audio_duration = self._resolve_bookorbit_audio_duration(
+                audio_source_id, audio_duration, user_id=user_id,
+            )
         target_book.audio_duration = audio_duration if audio_duration is not None else target_book.audio_duration
         if audio_provider_file_id:
             target_book.audio_provider_file_id = str(audio_provider_file_id)

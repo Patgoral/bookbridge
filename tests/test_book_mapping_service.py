@@ -18,7 +18,7 @@ from src.services.book_mapping_service import BookMappingService
 from src.db.models import Book
 
 
-def _build_service(*, kosync_id="abcdef0123456789", db_existing=None):
+def _build_service(*, kosync_id="abcdef0123456789", db_existing=None, bookorbit_client=None):
     db = MagicMock()
     db.get_book.return_value = db_existing
     db.get_book_by_audio_source.return_value = None
@@ -46,6 +46,7 @@ def _build_service(*, kosync_id="abcdef0123456789", db_existing=None):
         ebook_parser=ebook_parser,
         abs_client=abs_client,
         sync_clients={'Hardcover': hardcover, 'StoryGraph': storygraph},
+        bookorbit_client=bookorbit_client,
     )
     return svc, db, booklore_client, ebook_parser, abs_client
 
@@ -104,6 +105,29 @@ def test_audio_mapping_booklore_source_uses_bridge_key_prefix():
     assert saved.audio_source == 'BookLore'
     # BookLore audio mappings do NOT call abs_client.add_to_collection
     abs_client.add_to_collection.assert_not_called()
+
+
+def test_audio_mapping_bookorbit_backfills_missing_duration():
+    bookorbit_client = MagicMock()
+    bookorbit_client.get_audiobook_info.return_value = {'duration_seconds': 51969.0}
+    svc, db, _bl, _ep, _abs = _build_service(bookorbit_client=bookorbit_client)
+
+    saved = svc.create_audio_mapping_from_match(
+        audio_source='BookOrbit',
+        audio_source_id='47',
+        audio_title='Between Two Fires',
+        ebook_filename='Between Two Fires.epub',
+        audio_duration=None,
+        ebook_source='BookOrbit',
+        ebook_source_id='47',
+    )
+
+    assert saved is not None
+    assert saved.abs_id == 'bookorbit:47'
+    assert saved.audio_duration == 51969.0
+    assert saved.duration == 51969.0
+    bookorbit_client.get_audiobook_info.assert_called_once_with('47')
+    db.save_book.assert_called_once()
 
 
 def test_audio_mapping_missing_kosync_id_returns_none():
