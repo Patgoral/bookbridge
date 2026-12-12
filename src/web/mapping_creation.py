@@ -5,12 +5,22 @@ import os
 import zipfile
 from importlib import import_module
 
+from src.services.audio_duration import resolve_bookorbit_audio_duration
+
 _WEB_MODULE = None
 
 def _web_server():
     if _WEB_MODULE is not None:
         return _WEB_MODULE
     return import_module("src.web_server")
+
+
+def _mapping_audio_duration(web, audio_source, audio_source_id, audio_duration):
+    if audio_source != "BookOrbit":
+        return audio_duration
+    return resolve_bookorbit_audio_duration(
+        audio_source_id, audio_duration, lambda: web.uc().bookorbit_client,
+    )
 
 
 def _set_bookorbit_link_for_current_user(book, audio_source) -> None:
@@ -146,6 +156,7 @@ def _create_or_update_library_audio_mapping(
         return existing_book, None, None
     if access == "deny":
         return None, web._FOREIGN_MAPPING_MESSAGE, 403
+    audio_duration = _mapping_audio_duration(web, audio_source, audio_source_id, audio_duration)
     target_book = existing_book or Book(abs_id=bridge_key, sync_mode="audiobook")
     target_book.abs_title = audio_title or target_book.abs_title or bridge_key
     web._preserve_or_reset_mapping_status(
@@ -303,6 +314,7 @@ def _create_or_update_audio_only_mapping(
         return None, web._FOREIGN_MAPPING_MESSAGE, 403
 
     clients = web.uc()
+    audio_duration = _mapping_audio_duration(web, audio_source, audio_source_id, audio_duration)
     default_cover = None
     if audio_source == "ABS":
         default_cover = f"/api/cover-proxy/{audio_source_id}"
@@ -517,6 +529,7 @@ def _create_or_update_bookfusion_progress_mapping(
         return existing_book, None, None
     if access == "deny":
         return None, web._FOREIGN_MAPPING_MESSAGE, 403
+    audio_duration = _mapping_audio_duration(web, audio_source, audio_source_id, audio_duration)
     target_book = existing_book or Book(abs_id=abs_id, sync_mode="audiobook")
     web._preserve_or_reset_mapping_status(
         target_book,
