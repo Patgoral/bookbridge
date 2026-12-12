@@ -15,6 +15,7 @@ from types import SimpleNamespace
 from typing import Any, Optional
 
 from src.db.models import Book
+from src.services.audio_duration import resolve_bookorbit_audio_duration
 from src.utils.ebook_utils import is_comic_ebook_filename
 from src.utils.ebook_sources import is_grimmory_source
 from src.utils.logging_utils import get_persistent_condition_logger, sanitize_log_data
@@ -75,23 +76,10 @@ class BookMappingService:
                                           audio_duration: Optional[float],
                                           user_id: Optional[int] = None) -> Optional[float]:
         """Backfill a BookOrbit mapping from detailed book metadata."""
-        try:
-            supplied = float(audio_duration) if audio_duration is not None else 0.0
-        except (TypeError, ValueError):
-            supplied = 0.0
-        if supplied > 0:
-            return supplied
-
-        client = self._resolve_library_client_for_user('BookOrbit', user_id)
-        if client is None or not hasattr(client, 'get_audiobook_info'):
-            return None
-        try:
-            info = client.get_audiobook_info(audio_source_id) or {}
-            resolved = float(info.get('duration_seconds') or 0.0)
-            return resolved if resolved > 0 else None
-        except (TypeError, ValueError, AttributeError) as exc:
-            logger.warning("Shelf-watch: could not resolve BookOrbit duration for %s: %s", audio_source_id, exc)
-            return None
+        return resolve_bookorbit_audio_duration(
+            audio_source_id, audio_duration,
+            lambda: self._resolve_library_client_for_user('BookOrbit', user_id),
+        )
 
     def _compute_kosync_id(self, ebook_filename: str, source_ebook_id: Optional[str],
                             source_name: Optional[str] = 'BookLore',

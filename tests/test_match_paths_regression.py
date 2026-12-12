@@ -489,6 +489,30 @@ class TestMatchPathsRegression(unittest.TestCase):
         db.has_alignment.assert_called_with("ab-1")
 
     @patch("src.web_server.get_kosync_id_for_ebook", return_value="hash-bo-1")
+    def test_manual_bookorbit_match_backfills_missing_duration(self, _mock_kosync):
+        db = self.mock_container.mock_database_service
+        db.get_book_by_audio_source.return_value = None
+        db.save_book.side_effect = lambda book: book
+        orbit = self.mock_container.mock_bookorbit_client
+        orbit.get_audiobook_info.return_value = {"duration_seconds": 51969.0}
+
+        response = self.client.post("/match", data={
+            "audio_source": "BookOrbit",
+            "audio_source_id": "47",
+            "audio_title": "Between Two Fires",
+            "audio_duration": "0",
+            "ebook_filename": "b.epub",
+            "ebook_source": "BookOrbit",
+            "ebook_source_id": "47",
+        })
+
+        self.assertEqual(response.status_code, 302)
+        saved = db.save_book.call_args.args[0]
+        self.assertEqual(saved.audio_duration, 51969.0)
+        self.assertEqual(saved.duration, 51969.0)
+        orbit.get_audiobook_info.assert_called_with("47")
+
+    @patch("src.web_server.get_kosync_id_for_ebook", return_value="hash-bo-1")
     def test_library_audio_rematch_keeps_the_id_the_mapping_was_stored_under(self, _mock_kosync):
         """A library-audio mapping must never be re-keyed onto its bridge key.
 
